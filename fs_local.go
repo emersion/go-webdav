@@ -37,7 +37,8 @@ func (fs LocalFileSystem) externalPath(name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return "/" + filepath.ToSlash(rel), nil
+	// Clean turns the root's "/." into "/"
+	return path.Clean("/" + filepath.ToSlash(rel)), nil
 }
 
 func (fs LocalFileSystem) Open(ctx context.Context, name string) (io.ReadCloser, error) {
