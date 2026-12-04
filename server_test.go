@@ -74,3 +74,36 @@ func TestHandlerCopyMoveInvalidHeaders(t *testing.T) {
 		t.Errorf("a.txt should be untouched: %v", err)
 	}
 }
+
+func TestHandlerCopyMoveOntoAncestor(t *testing.T) {
+	for _, method := range []string{"COPY", "MOVE"} {
+		dir := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(dir, "a", "b"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		p := filepath.Join(dir, "a", "b", "f.txt")
+		if err := os.WriteFile(p, []byte("data"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		ts := httptest.NewServer(&Handler{FileSystem: LocalFileSystem(dir)})
+		req, err := http.NewRequest(method, ts.URL+"/a/b", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Destination", ts.URL+"/a")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		ts.Close()
+
+		if resp.StatusCode != http.StatusForbidden {
+			t.Errorf("%v onto an ancestor: status = %v, want %v", method, resp.StatusCode, http.StatusForbidden)
+		}
+		if got, err := os.ReadFile(p); err != nil || string(got) != "data" {
+			t.Errorf("%v onto an ancestor: a/b/f.txt = %q, %v; want %q", method, got, err, "data")
+		}
+	}
+}
