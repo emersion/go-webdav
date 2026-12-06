@@ -3,9 +3,14 @@ package webdav
 import (
 	"context"
 	"errors"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/emersion/go-webdav/internal"
 )
 
 func TestLocalFileSystemCopyDirectory(t *testing.T) {
@@ -91,5 +96,51 @@ func TestLocalFileSystemCreateInterruptedOverwrite(t *testing.T) {
 	}
 	if len(entries) != 1 {
 		t.Errorf("temporary files left behind: %v", entries)
+	}
+}
+
+func TestLocalFileSystemMissingParentConflict(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("a"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "d"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	fs := LocalFileSystem(dir)
+	ctx := context.Background()
+
+	tests := []struct {
+		name string
+		op   func() error
+	}{
+		{"Create", func() error {
+			_, _, err := fs.Create(ctx, "/missing/b.txt", io.NopCloser(strings.NewReader("b")), &CreateOptions{})
+			return err
+		}},
+		{"CopyFile", func() error {
+			_, err := fs.Copy(ctx, "/a.txt", "/missing/b.txt", &CopyOptions{})
+			return err
+		}},
+		{"CopyDirectory", func() error {
+			_, err := fs.Copy(ctx, "/d", "/missing/d", &CopyOptions{})
+			return err
+		}},
+		{"Move", func() error {
+			_, err := fs.Move(ctx, "/a.txt", "/missing/b.txt", &MoveOptions{})
+			return err
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := tc.op()
+			var httpErr *internal.HTTPError
+			// RFC 4918 sections 9.7.1, 9.8.5 and 9.9.4: a missing parent of
+			// the destination is a conflict, not a missing resource.
+			if !errors.As(err, &httpErr) || httpErr.Code != http.StatusConflict {
+				t.Errorf("got %v, want HTTP %v", err, http.StatusConflict)
+			}
+		})
 	}
 }
