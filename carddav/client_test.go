@@ -67,3 +67,48 @@ func TestFindAddressBooksReadOnly(t *testing.T) {
 		}
 	}
 }
+
+const syncCollectionDeletedResponse = `<?xml version="1.0" encoding="utf-8"?>
+<d:multistatus xmlns:d="DAV:">
+  <d:response>
+    <d:href>/contacts/all/kept.vcf</d:href>
+    <d:propstat>
+      <d:prop>
+        <d:getetag>"1"</d:getetag>
+      </d:prop>
+      <d:status>HTTP/1.1 200 OK</d:status>
+    </d:propstat>
+  </d:response>
+  <d:response>
+    <d:href>/contacts/all/deleted.vcf</d:href>
+    <d:status>HTTP/1.1 404 Not Found</d:status>
+  </d:response>
+  <d:sync-token>token-2</d:sync-token>
+</d:multistatus>`
+
+func TestSyncCollectionDeletedMember(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+		w.WriteHeader(http.StatusMultiStatus)
+		w.Write([]byte(syncCollectionDeletedResponse))
+	}))
+	defer srv.Close()
+
+	c, err := NewClient(http.DefaultClient, srv.URL)
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	ret, err := c.SyncCollection(context.Background(), "/contacts/all/", &SyncQuery{SyncToken: "token-1"})
+	if err != nil {
+		t.Fatalf("SyncCollection: %v", err)
+	}
+	if ret.SyncToken != "token-2" {
+		t.Errorf("SyncToken = %q, want %q", ret.SyncToken, "token-2")
+	}
+	if len(ret.Updated) != 1 || ret.Updated[0].Path != "/contacts/all/kept.vcf" {
+		t.Errorf("Updated = %+v, want one object at /contacts/all/kept.vcf", ret.Updated)
+	}
+	if len(ret.Deleted) != 1 || ret.Deleted[0] != "/contacts/all/deleted.vcf" {
+		t.Errorf("Deleted = %v, want [/contacts/all/deleted.vcf]", ret.Deleted)
+	}
+}
