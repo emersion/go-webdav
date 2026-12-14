@@ -369,6 +369,9 @@ func servePrincipalPropfind(w http.ResponseWriter, r *http.Request, options *Ser
 		internal.CurrentUserPrincipalName: internal.PropFindValue(&internal.CurrentUserPrincipal{
 			Href: internal.Href{Path: options.CurrentUserPrincipalPath},
 		}),
+		internal.PrincipalURLName: internal.PropFindValue(&internal.PrincipalURL{
+			Href: internal.Href{Path: options.CurrentUserPrincipalPath},
+		}),
 	}
 
 	// TODO: handle Depth and more properties

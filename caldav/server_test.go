@@ -264,3 +264,22 @@ func TestFindCalendarsColor(t *testing.T) {
 		}
 	}
 }
+
+func TestPropFindUserPrincipalURL(t *testing.T) {
+	req := httptest.NewRequest("PROPFIND", "/user/", strings.NewReader(propFindUserPrincipal))
+	req.Header.Set("Content-Type", "application/xml")
+	w := httptest.NewRecorder()
+	handler := Handler{Backend: testBackend{}}
+	handler.ServeHTTP(w, req)
+
+	res := w.Result()
+	defer res.Body.Close()
+	data, err := ioutil.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp := string(data)
+	if !strings.Contains(resp, `<principal-URL xmlns="DAV:"><href>/user/</href></principal-URL>`) {
+		t.Errorf("No principal-URL returned when doing a PROPFIND against the principal, response:\n%s", resp)
+	}
+}
