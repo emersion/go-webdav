@@ -25,6 +25,7 @@ var (
 	PrincipalName  = xml.Name{Namespace, "principal"}
 
 	CurrentUserPrincipalName    = xml.Name{Namespace, "current-user-principal"}
+	PrincipalURLName            = xml.Name{Namespace, "principal-URL"}
 	CurrentUserPrivilegeSetName = xml.Name{Namespace, "current-user-privilege-set"}
 )
 
@@ -423,6 +424,12 @@ type CurrentUserPrincipal struct {
 	XMLName         xml.Name  `xml:"DAV: current-user-principal"`
 	Href            Href      `xml:"href,omitempty"`
 	Unauthenticated *struct{} `xml:"unauthenticated,omitempty"`
+}
+
+// https://datatracker.ietf.org/doc/html/rfc3744#section-4.2
+type PrincipalURL struct {
+	XMLName xml.Name `xml:"DAV: principal-URL"`
+	Href    Href     `xml:"href"`
 }
 
 // https://tools.ietf.org/html/rfc4918#section-14.19

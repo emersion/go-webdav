@@ -449,6 +449,9 @@ func (b *backend) propFindUserPrincipal(ctx context.Context, propfind *internal.
 		internal.CurrentUserPrincipalName: internal.PropFindValue(&internal.CurrentUserPrincipal{
 			Href: internal.Href{Path: principalPath},
 		}),
+		internal.PrincipalURLName: internal.PropFindValue(&internal.PrincipalURL{
+			Href: internal.Href{Path: principalPath},
+		}),
 		addressBookHomeSetName: func(*internal.RawXMLValue) (interface{}, error) {
 			homeSetPath, err := b.Backend.AddressBookHomeSetPath(ctx)
 			if err != nil {
