@@ -264,3 +264,90 @@ func TestFindCalendarsColor(t *testing.T) {
 		}
 	}
 }
+
+// capturingBackend records the query the handler decoded, so that a test can
+// assert on what the backend was actually asked for.
+type capturingBackend struct {
+	testBackend
+	query *CalendarQuery
+}
+
+func (b *capturingBackend) QueryCalendarObjects(ctx context.Context, path string, query *CalendarQuery) ([]CalendarObject, error) {
+	b.query = query
+	return nil, nil
+}
+
+var negateConditionRequest = `
+<c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
+  <d:prop><d:getetag/></d:prop>
+  <c:filter>
+    <c:comp-filter name="VCALENDAR">
+      <c:comp-filter name="VEVENT">
+        <c:prop-filter name="SUMMARY">
+          <c:text-match negate-condition="yes">lunch</c:text-match>
+        </c:prop-filter>
+        <c:prop-filter name="ATTENDEE">
+          <c:param-filter name="PARTSTAT">
+            <c:text-match negate-condition="yes">DECLINED</c:text-match>
+          </c:param-filter>
+        </c:prop-filter>
+      </c:comp-filter>
+    </c:comp-filter>
+  </c:filter>
+</c:calendar-query>
+`
+
+// A text-match carrying negate-condition="yes" asks for the objects that do
+// *not* match, so dropping the attribute while decoding answers a query with
+// the exact opposite of what was asked.
+func TestCalendarQueryNegateCondition(t *testing.T) {
+	backend := &capturingBackend{testBackend: testBackend{
+		calendars: []Calendar{{Path: "/user/calendars/cal"}},
+	}}
+
+	req := httptest.NewRequest("REPORT", "/user/calendars/cal", strings.NewReader(negateConditionRequest))
+	req.Header.Set("Content-Type", "application/xml")
+	w := httptest.NewRecorder()
+	handler := Handler{Backend: backend}
+	handler.ServeHTTP(w, req)
+
+	res := w.Result()
+	defer res.Body.Close()
+	if res.StatusCode != 207 {
+		t.Fatalf("got status %v, want 207", res.StatusCode)
+	}
+	if backend.query == nil {
+		t.Fatal("the backend was never queried")
+	}
+
+	comps := backend.query.CompFilter.Comps
+	if len(comps) != 1 {
+		t.Fatalf("got %v comp-filters, want 1", len(comps))
+	}
+	props := comps[0].Props
+	if len(props) != 2 {
+		t.Fatalf("got %v prop-filters, want 2", len(props))
+	}
+
+	propMatch := props[0].TextMatch
+	if propMatch == nil {
+		t.Fatal("the prop-filter lost its text-match")
+	}
+	if propMatch.Text != "lunch" {
+		t.Errorf("got text %q, want %q", propMatch.Text, "lunch")
+	}
+	if !propMatch.NegateCondition {
+		t.Error("the prop-filter text-match lost negate-condition")
+	}
+
+	if len(props[1].ParamFilter) != 1 {
+		t.Fatalf("got %v param-filters, want 1", len(props[1].ParamFilter))
+	}
+	paramMatch := props[1].ParamFilter[0].TextMatch
+	if paramMatch == nil {
+		t.Fatal("the param-filter lost its text-match")
+	}
+	if !paramMatch.NegateCondition {
+		t.Error("the param-filter text-match lost negate-condition")
+	}
+}
