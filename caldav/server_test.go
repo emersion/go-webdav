@@ -264,3 +264,31 @@ func TestFindCalendarsColor(t *testing.T) {
 		}
 	}
 }
+
+func TestDecodeTextMatchCollation(t *testing.T) {
+	propEl := &propFilter{
+		Name: "SUMMARY",
+		TextMatch: &textMatch{
+			Text:      "lunch",
+			Collation: "i;octet",
+		},
+		ParamFilter: []paramFilter{{
+			Name: "PARTSTAT",
+			TextMatch: &textMatch{
+				Text:      "DECLINED",
+				Collation: "i;octet",
+			},
+		}},
+	}
+
+	pf, err := decodePropFilter(propEl)
+	if err != nil {
+		t.Fatalf("decodePropFilter() = %v", err)
+	}
+	if pf.TextMatch.Collation != "i;octet" {
+		t.Errorf("prop-filter collation = %q, want %q", pf.TextMatch.Collation, "i;octet")
+	}
+	if pf.ParamFilter[0].TextMatch.Collation != "i;octet" {
+		t.Errorf("param-filter collation = %q, want %q", pf.ParamFilter[0].TextMatch.Collation, "i;octet")
+	}
+}
