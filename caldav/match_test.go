@@ -1,6 +1,7 @@
 package caldav
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -287,6 +288,72 @@ END:VCALENDAR`)
 			},
 			addrs: []CalendarObject{event1, event2, event3, todo1},
 			want:  []CalendarObject{event2},
+		},
+		{
+			// RFC 4791 section 9.7.5: in the absence of the collation
+			// attribute, the server must use "i;ascii-casemap".
+			name: "text-match is case-insensitive by default",
+			query: &CalendarQuery{
+				CompFilter: CompFilter{
+					Name: "VCALENDAR",
+					Comps: []CompFilter{
+						CompFilter{
+							Name: "VEVENT",
+							Props: []PropFilter{{
+								Name: "SUMMARY",
+								TextMatch: &TextMatch{
+									Text: "event #1",
+								},
+							}},
+						},
+					},
+				},
+			},
+			addrs: []CalendarObject{event1, event2, event3, todo1},
+			want:  []CalendarObject{event1},
+		},
+		{
+			name: "text-match with i;octet is case-sensitive",
+			query: &CalendarQuery{
+				CompFilter: CompFilter{
+					Name: "VCALENDAR",
+					Comps: []CompFilter{
+						CompFilter{
+							Name: "VEVENT",
+							Props: []PropFilter{{
+								Name: "SUMMARY",
+								TextMatch: &TextMatch{
+									Text:      "event #1",
+									Collation: "i;octet",
+								},
+							}},
+						},
+					},
+				},
+			},
+			addrs: []CalendarObject{event1, event2, event3, todo1},
+		},
+		{
+			name: "unsupported collation",
+			query: &CalendarQuery{
+				CompFilter: CompFilter{
+					Name: "VCALENDAR",
+					Comps: []CompFilter{
+						CompFilter{
+							Name: "VEVENT",
+							Props: []PropFilter{{
+								Name: "SUMMARY",
+								TextMatch: &TextMatch{
+									Text:      "event #1",
+									Collation: "i;unknown",
+								},
+							}},
+						},
+					},
+				},
+			},
+			addrs: []CalendarObject{event1},
+			err:   errors.New(`caldav: unsupported collation "i;unknown"`),
 		},
 		// TODO add more examples
 	} {

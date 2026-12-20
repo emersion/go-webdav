@@ -1,6 +1,7 @@
 package caldav
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
@@ -100,7 +101,11 @@ func matchPropFilter(filter PropFilter, comp *ical.Component) (bool, error) {
 	}
 
 	for _, paramFilter := range filter.ParamFilter {
-		if !matchParamFilter(paramFilter, field) {
+		match, err := matchParamFilter(paramFilter, field)
+		if err != nil {
+			return false, err
+		}
+		if !match {
 			return false, nil
 		}
 	}
@@ -115,7 +120,11 @@ func matchPropFilter(filter PropFilter, comp *ical.Component) (bool, error) {
 			return false, nil
 		}
 	} else if filter.TextMatch != nil {
-		if !matchTextMatch(*filter.TextMatch, field.Value) {
+		match, err := matchTextMatch(*filter.TextMatch, field.Value)
+		if err != nil {
+			return false, err
+		}
+		if !match {
 			return false, nil
 		}
 		return true, nil
@@ -181,25 +190,43 @@ func matchPropTimeRange(start, end time.Time, field *ical.Prop) (bool, error) {
 	return false, nil
 }
 
-func matchParamFilter(filter ParamFilter, field *ical.Prop) bool {
+func matchParamFilter(filter ParamFilter, field *ical.Prop) (bool, error) {
 	// TODO there can be multiple values
 	value := field.Params.Get(filter.Name)
 	if value == "" {
-		return filter.IsNotDefined
+		return filter.IsNotDefined, nil
 	} else if filter.IsNotDefined {
-		return false
+		return false, nil
 	}
 	if filter.TextMatch != nil {
 		return matchTextMatch(*filter.TextMatch, value)
 	}
-	return true
+	return true, nil
 }
 
-func matchTextMatch(txt TextMatch, value string) bool {
-	// TODO: handle text-match collation attribute
-	match := strings.Contains(value, txt.Text)
+func matchTextMatch(txt TextMatch, value string) (bool, error) {
+	var match bool
+	switch txt.Collation {
+	case "", "default", "i;ascii-casemap":
+		match = strings.Contains(asciiCasemap(value), asciiCasemap(txt.Text))
+	case "i;octet":
+		match = strings.Contains(value, txt.Text)
+	default:
+		return false, fmt.Errorf("caldav: unsupported collation %q", txt.Collation)
+	}
 	if txt.NegateCondition {
 		match = !match
 	}
-	return match
+	return match, nil
+}
+
+// asciiCasemap folds a string as defined by the "i;ascii-casemap" collation:
+// only ASCII letters are case-folded, other octets are left alone.
+func asciiCasemap(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 'A' && r <= 'Z' {
+			return r + ('a' - 'A')
+		}
+		return r
+	}, s)
 }

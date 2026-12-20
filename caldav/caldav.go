@@ -120,7 +120,10 @@ type PropFilter struct {
 }
 
 type TextMatch struct {
-	Text            string
+	Text string
+	// Collation is the collation used for matching, eg. "i;ascii-casemap".
+	// An empty value means the default "i;ascii-casemap".
+	Collation       string
 	NegateCondition bool
 }
 
