@@ -8,6 +8,8 @@ import (
 	"strings"
 )
 
+const maxRawXMLDepth = 1000
+
 // RawXMLValue is a raw XML value. It implements xml.Unmarshaler and
 // xml.Marshaler and can be used to delay XML decoding or precompute an XML
 // encoding.
@@ -33,6 +35,14 @@ func EncodeRawXMLElement(v interface{}) (*RawXMLValue, error) {
 
 // UnmarshalXML implements xml.Unmarshaler.
 func (val *RawXMLValue) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	return val.unmarshalXML(d, start, 0)
+}
+
+func (val *RawXMLValue) unmarshalXML(d *xml.Decoder, start xml.StartElement, depth int) error {
+	if depth >= maxRawXMLDepth {
+		return fmt.Errorf("webdav: exceeded max XML depth")
+	}
+
 	val.tok = start
 	val.children = nil
 	val.out = nil
@@ -45,7 +55,7 @@ func (val *RawXMLValue) UnmarshalXML(d *xml.Decoder, start xml.StartElement) err
 		switch tok := tok.(type) {
 		case xml.StartElement:
 			child := RawXMLValue{}
-			if err := child.UnmarshalXML(d, tok); err != nil {
+			if err := child.unmarshalXML(d, tok, depth+1); err != nil {
 				return err
 			}
 			val.children = append(val.children, child)
