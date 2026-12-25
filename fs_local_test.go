@@ -102,3 +102,43 @@ func TestLocalFileSystemMissingParentConflict(t *testing.T) {
 		})
 	}
 }
+
+type failingReader struct{}
+
+func (failingReader) Read([]byte) (int, error) { return 0, errors.New("connection dropped") }
+func (failingReader) Close() error             { return nil }
+
+func TestLocalFileSystemCreateInterruptedOverwrite(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "report.txt")
+	if err := os.WriteFile(p, []byte("v1"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+
+	fs := LocalFileSystem(dir)
+	if _, _, err := fs.Create(context.Background(), "/report.txt", failingReader{}, &CreateOptions{}); err == nil {
+		t.Fatal("Create() with a failing body succeeded")
+	}
+	got, err := os.ReadFile(p)
+	if err != nil || string(got) != "v1" {
+		t.Errorf("report.txt = %q, %v; want %q", got, err, "v1")
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Errorf("directory has %d entries, want only report.txt", len(entries))
+	}
+
+	if _, created, err := fs.Create(context.Background(), "/report.txt", io.NopCloser(strings.NewReader("v2")), &CreateOptions{}); err != nil || created {
+		t.Fatalf("Create() overwrite = created %v, %v", created, err)
+	}
+	got, err = os.ReadFile(p)
+	if err != nil || string(got) != "v2" {
+		t.Errorf("report.txt = %q, %v; want %q", got, err, "v2")
+	}
+	if info, err := os.Stat(p); err != nil || info.Mode().Perm() != 0o640 {
+		t.Errorf("report.txt permissions = %v, %v; want 0640", info.Mode().Perm(), err)
+	}
+}

@@ -169,22 +169,40 @@ func (fs LocalFileSystem) Create(ctx context.Context, name string, body io.ReadC
 		return nil, false, err
 	}
 
-	wc, err := os.Create(p)
+	// Write to a temporary file in the same directory and rename it over
+	// the target once the body has been received in full, so that an
+	// interrupted PUT leaves the existing file untouched instead of
+	// truncating and then removing it.
+	wc, err := os.CreateTemp(filepath.Dir(p), ".webdav-put-*")
 	if errors.Is(err, os.ErrNotExist) {
 		// The parent collection doesn't exist, see RFC 4918 section 9.7.1
 		return nil, false, NewHTTPError(http.StatusConflict, err)
 	} else if err != nil {
 		return nil, false, errFromOS(err)
 	}
-	defer wc.Close()
+	tmp := wc.Name()
+	defer os.Remove(tmp)
 
 	if _, err := io.Copy(wc, body); err != nil {
-		os.Remove(p)
+		wc.Close()
 		return nil, false, err
 	}
 	if err := wc.Close(); err != nil {
-		os.Remove(p)
 		return nil, false, err
+	}
+
+	// CreateTemp creates the file with 0600 permissions; keep the
+	// permissions of the file being replaced, and use the usual
+	// os.Create permissions for a new file.
+	perm := os.FileMode(0666)
+	if existing, err := os.Stat(p); err == nil {
+		perm = existing.Mode().Perm()
+	}
+	if err := os.Chmod(tmp, perm); err != nil {
+		return nil, false, errFromOS(err)
+	}
+	if err := os.Rename(tmp, p); err != nil {
+		return nil, false, errFromOS(err)
 	}
 
 	fi, err = fs.Stat(ctx, name)
